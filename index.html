@@ -880,10 +880,13 @@
       subStr = `${y}-01-01 ~ ${y}-12-31`;
     } else {
       const sd = Math.min(startDay, 28);
-      dStart = new Date(y, m, sd);
-      dEnd = new Date(y, m + 1, sd);
+      // 如果參考日期的「日」還沒到起始日，代表現在還在上一個週期裡
+      // 例如起始日是 10 號、今天是 8/1，現在應該落在 7/10 ~ 8/9 這一期
+      const effMonth = date.getDate() < sd ? m - 1 : m;
+      dStart = new Date(y, effMonth, sd);
+      dEnd = new Date(y, effMonth + 1, sd);
       dEnd.setDate(dEnd.getDate() - 1);
-      labelStr = `${y}年 ${m + 1}月`;
+      labelStr = `${dStart.getFullYear()}年 ${dStart.getMonth() + 1}月`;
       subStr = `${formatD(dStart)} ~ ${formatD(dEnd)}`;
     }
     return { dStart, dEnd, labelStr, subStr };
