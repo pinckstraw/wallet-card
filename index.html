@@ -270,6 +270,8 @@
     <div class="tab" data-tab="categories">分類</div>
   </div>
 
+  <div id="offlineBanner" style="display:none; background:#FFE8CC; color:#8A5A20; border:1px solid #F0C98A; border-radius:12px; padding:9px 14px; font-size:12px; font-weight:600; margin-bottom:14px;"></div>
+
   <div class="panel active" id="panel-overview">
     <div class="card-hero" style="background:var(--pink);">
       <div class="ch-top">
@@ -561,23 +563,82 @@
     });
   }
 
+  const REQUEST_TIMEOUT_MS = 20000;
+  const CACHE_KEY = 'walletcard_cache';
+
+  function fetchWithTimeout(url, options){
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    return fetch(url, { ...options, signal: controller.signal })
+      .finally(() => clearTimeout(timer));
+  }
+
+  function saveCache(){
+    try{
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        expenses: state.expenses,
+        categories: state.categories,
+        savedAt: new Date().toISOString()
+      }));
+    }catch(err){ /* 儲存空間不足時忽略，不影響使用 */ }
+  }
+
+  function loadCache(){
+    try{
+      const raw = localStorage.getItem(CACHE_KEY);
+      if(!raw) return null;
+      const parsed = JSON.parse(raw);
+      if(!parsed || !Array.isArray(parsed.expenses)) return null;
+      return parsed;
+    }catch(err){ return null; }
+  }
+
+  function showOfflineBanner(show, savedAt){
+    const el = $('offlineBanner');
+    if(!el) return;
+    if(show){
+      const when = savedAt ? savedAt.slice(0,16).replace('T',' ') : '';
+      el.textContent = '⚠ 離線顯示上次的資料' + (when ? '（' + when + '）' : '');
+      el.style.display = '';
+    } else {
+      el.style.display = 'none';
+    }
+  }
+
+  function describeNetworkError(err){
+    return err && err.name === 'AbortError'
+      ? '連線逾時，請檢查網路'
+      : '同步失敗，請檢查網路連線';
+  }
+
   async function apiGet(){
     if(!state.webhookUrl) return;
     try{
       const url = state.webhookUrl + (state.webhookUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(state.token);
-      const res = await fetch(url, { method:'GET' });
+      const res = await fetchWithTimeout(url, { method:'GET' });
       const data = await res.json();
       if(data.error === 'unauthorized'){ setConn(false, true); toast('通關密語不對，請確認設定'); return; }
       applyData(data);
+      saveCache();
+      showOfflineBanner(false);
       setConn(true);
       renderAll();
-    }catch(err){ setConn(false); toast('讀取失敗，請檢查網址或網路連線'); }
+    }catch(err){
+      setConn(false);
+      toast(describeNetworkError(err));
+      const cache = loadCache();
+      if(cache){
+        applyData(cache);
+        showOfflineBanner(true, cache.savedAt);
+        renderAll();
+      }
+    }
   }
 
   async function apiPost(action, data){
     if(!state.webhookUrl){ toast('請先在設定裡連接 Google 試算表'); return null; }
     try{
-      const res = await fetch(state.webhookUrl, {
+      const res = await fetchWithTimeout(state.webhookUrl, {
         method:'POST',
         headers:{ 'Content-Type':'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, data, token: state.token })
@@ -585,10 +646,16 @@
       const json = await res.json();
       if(json.error === 'unauthorized'){ setConn(false, true); toast('通關密語不對，請確認設定'); return null; }
       applyData(json);
+      saveCache();
+      showOfflineBanner(false);
       setConn(true);
       renderAll();
       return json.result;
-    }catch(err){ setConn(false); toast('同步失敗，請檢查網路連線'); return null; }
+    }catch(err){
+      setConn(false);
+      toast(describeNetworkError(err));
+      return null;
+    }
   }
 
   function applyData(data){
@@ -1313,7 +1380,16 @@
     ov.addEventListener('click', (e) => { if(e.target === ov) ov.classList.remove('show'); });
   });
 
-  if(state.webhookUrl){ apiGet(); }
+  if(state.webhookUrl){
+    // 先用快取立刻畫出畫面，避免開啟時空白等待
+    const cache = loadCache();
+    if(cache){
+      applyData(cache);
+      renderAll();
+    }
+    // 再到背景同步最新資料
+    apiGet();
+  }
   else { renderAll(); setTimeout(()=> $('settingsBtn').click(), 400); }
 
 })();
