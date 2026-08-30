@@ -259,7 +259,10 @@
 <div id="app">
 
   <div class="top-bar">
-    <div class="brand"><span>消費記錄</span></div>
+    <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+      <div class="brand"><span>消費記錄</span></div>
+      <div id="syncStatusBar" style="border-radius:20px; padding:4px 10px; font-size:11px; font-weight:700; white-space:nowrap;"></div>
+    </div>
     <div class="icon-btn" id="settingsBtn">⚙</div>
   </div>
 
@@ -269,8 +272,6 @@
     <div class="tab" data-tab="chart">分析</div>
     <div class="tab" data-tab="categories">分類</div>
   </div>
-
-  <div id="syncStatusBar" style="border-radius:12px; padding:9px 14px; font-size:13px; font-weight:700; margin-bottom:14px; text-align:center;"></div>
 
   <div id="offlineBanner" style="display:none; background:#FFE8CC; color:#8A5A20; border:1px solid #F0C98A; border-radius:12px; padding:9px 14px; font-size:12px; font-weight:600; margin-bottom:14px;"></div>
 
@@ -569,10 +570,10 @@
     const el = $('syncStatusBar');
     if(!el) return;
     const styles = {
-      syncing:  ['#FFF3D6', '#8A6A20', '#F0DCA0', '🔄 資料同步中，請稍候…'],
-      ok:       ['#E3F5E8', '#2F7A4B', '#B8E2C6', '✅ 已同步，可以開始記帳'],
-      offline:  ['#FFE0E0', '#A33B3B', '#F5B8B8', '❌ 尚未同步，現在還不能記帳'],
-      notset:   ['#EFE7E2', '#7A6A62', '#DDD0C8', '⚙ 尚未設定，請先點右上角齒輪連接']
+      syncing:  ['#FFF3D6', '#8A6A20', '#F0DCA0', '🔄 同步中…'],
+      ok:       ['#E3F5E8', '#2F7A4B', '#B8E2C6', '✅ 已同步'],
+      offline:  ['#FFE0E0', '#A33B3B', '#F5B8B8', '❌ 未同步'],
+      notset:   ['#EFE7E2', '#7A6A62', '#DDD0C8', '⚙ 未設定']
     };
     const [bg, color, border, text] = styles[kind] || styles.notset;
     el.style.background = bg;
