@@ -270,6 +270,8 @@
     <div class="tab" data-tab="categories">分類</div>
   </div>
 
+  <div id="syncStatusBar" style="border-radius:12px; padding:9px 14px; font-size:13px; font-weight:700; margin-bottom:14px; text-align:center;"></div>
+
   <div id="offlineBanner" style="display:none; background:#FFE8CC; color:#8A5A20; border:1px solid #F0C98A; border-radius:12px; padding:9px 14px; font-size:12px; font-weight:600; margin-bottom:14px;"></div>
 
   <div class="panel active" id="panel-overview">
@@ -563,6 +565,32 @@
     });
   }
 
+  function setSyncStatus(kind, extra){
+    const el = $('syncStatusBar');
+    if(!el) return;
+    const styles = {
+      syncing:  ['#FFF3D6', '#8A6A20', '#F0DCA0', '🔄 資料同步中，請稍候…'],
+      ok:       ['#E3F5E8', '#2F7A4B', '#B8E2C6', '✅ 已同步，可以開始記帳'],
+      offline:  ['#FFE0E0', '#A33B3B', '#F5B8B8', '❌ 尚未同步，現在還不能記帳'],
+      notset:   ['#EFE7E2', '#7A6A62', '#DDD0C8', '⚙ 尚未設定，請先點右上角齒輪連接']
+    };
+    const [bg, color, border, text] = styles[kind] || styles.notset;
+    el.style.background = bg;
+    el.style.color = color;
+    el.style.border = '1px solid ' + border;
+    el.textContent = text + (extra ? '（' + extra + '）' : '');
+  }
+
+  function setEntryEnabled(enabled){
+    ['addExpenseBtn','fabAddExpenseBtn','quickAddFab','globalPayBtn'].forEach(id => {
+      const btn = $(id);
+      if(!btn) return;
+      btn.disabled = !enabled;
+      btn.style.opacity = enabled ? '' : '.4';
+      btn.style.pointerEvents = enabled ? '' : 'none';
+    });
+  }
+
   const REQUEST_TIMEOUT_MS = 20000;
   const CACHE_KEY = 'walletcard_cache';
 
@@ -612,20 +640,30 @@
   }
 
   async function apiGet(){
-    if(!state.webhookUrl) return;
+    if(!state.webhookUrl){ setSyncStatus('notset'); setEntryEnabled(false); return; }
+    setSyncStatus('syncing');
+    setEntryEnabled(false);
     try{
       const url = state.webhookUrl + (state.webhookUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(state.token);
       const res = await fetchWithTimeout(url, { method:'GET' });
       const data = await res.json();
-      if(data.error === 'unauthorized'){ setConn(false, true); toast('通關密語不對，請確認設定'); return; }
+      if(data.error === 'unauthorized'){
+        setConn(false, true); setSyncStatus('offline', '通關密語不對'); setEntryEnabled(false);
+        toast('通關密語不對，請確認設定'); return;
+      }
       applyData(data);
       saveCache();
       showOfflineBanner(false);
       setConn(true);
+      setSyncStatus('ok');
+      setEntryEnabled(true);
       renderAll();
     }catch(err){
       setConn(false);
-      toast(describeNetworkError(err));
+      const msg = describeNetworkError(err);
+      toast(msg);
+      setSyncStatus('offline', err && err.name === 'AbortError' ? '連線逾時' : '連不上網路');
+      setEntryEnabled(false);
       const cache = loadCache();
       if(cache){
         applyData(cache);
@@ -637,6 +675,7 @@
 
   async function apiPost(action, data){
     if(!state.webhookUrl){ toast('請先在設定裡連接 Google 試算表'); return null; }
+    setSyncStatus('syncing', '正在寫入');
     try{
       const res = await fetchWithTimeout(state.webhookUrl, {
         method:'POST',
@@ -644,16 +683,22 @@
         body: JSON.stringify({ action, data, token: state.token })
       });
       const json = await res.json();
-      if(json.error === 'unauthorized'){ setConn(false, true); toast('通關密語不對，請確認設定'); return null; }
+      if(json.error === 'unauthorized'){
+        setConn(false, true); setSyncStatus('offline', '通關密語不對'); setEntryEnabled(false);
+        toast('通關密語不對，請確認設定'); return null;
+      }
       applyData(json);
       saveCache();
       showOfflineBanner(false);
       setConn(true);
+      setSyncStatus('ok');
+      setEntryEnabled(true);
       renderAll();
       return json.result;
     }catch(err){
       setConn(false);
       toast(describeNetworkError(err));
+      setSyncStatus('offline', err && err.name === 'AbortError' ? '連線逾時' : '寫入失敗');
       return null;
     }
   }
@@ -1381,6 +1426,8 @@
   });
 
   if(state.webhookUrl){
+    setSyncStatus('syncing');
+    setEntryEnabled(false);
     // 先用快取立刻畫出畫面，避免開啟時空白等待
     const cache = loadCache();
     if(cache){
@@ -1390,7 +1437,12 @@
     // 再到背景同步最新資料
     apiGet();
   }
-  else { renderAll(); setTimeout(()=> $('settingsBtn').click(), 400); }
+  else {
+    setSyncStatus('notset');
+    setEntryEnabled(false);
+    renderAll();
+    setTimeout(()=> $('settingsBtn').click(), 400);
+  }
 
 })();
 </script>
