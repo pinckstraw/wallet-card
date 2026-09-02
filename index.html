@@ -803,6 +803,8 @@
         chip.style.background = categoryById(entry.categoryId).color;
         chip.onclick = () => {
           $(isFab ? 'fabNoteInput' : 'noteInput').value = entry.note;
+          // 快速填入只帶入備註與分類，日期一律維持今天
+          $(isFab ? 'fabDateInput' : 'dateInput').value = todayStr();
           state.selectedCat = entry.categoryId;
           state.selectedQuickNote = entry.note;
           renderPickers();
@@ -1251,6 +1253,17 @@
 
   $('dateInput').value = todayStr();
   $('fabDateInput').value = todayStr();
+
+  // App 放在背景跨過午夜後再打開時，日期欄位要回到今天，不能停在昨天
+  function refreshDefaultDates(){
+    const today = todayStr();
+    if($('dateInput').value !== today) $('dateInput').value = today;
+    if(!$('quickAddModalOverlay').classList.contains('show')) $('fabDateInput').value = today;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if(!document.hidden) refreshDefaultDates();
+  });
+  window.addEventListener('pageshow', refreshDefaultDates);
 
   ['noteInput','fabNoteInput'].forEach(id => {
     $(id).addEventListener('input', () => {
