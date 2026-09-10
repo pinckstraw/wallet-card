@@ -530,12 +530,12 @@
 
   let chartState = {
     mode: 'month', // 'month' or 'year'
-    date: new Date()
+    date: todayDate()
   };
 
   let listState = {
     mode: 'month',
-    date: new Date()
+    date: todayDate()
   };
 
   const $ = (id) => document.getElementById(id);
@@ -548,7 +548,17 @@
     t._timer = setTimeout(()=> t.classList.remove('show'), 2200);
   }
   function fmt(n){ return Math.round(n).toLocaleString('zh-TW'); }
-  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function todayStr(){
+    // 固定使用台灣時區 (UTC+8)，即使人在國外，日期也是以台灣為準
+    const d = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth()+1).padStart(2,'0') + '-' + String(d.getUTCDate()).padStart(2,'0');
+  }
+
+  function todayDate(){
+    // 回傳一個「日期部分等於台灣今天」的 Date 物件，供區間計算使用
+    const [y, m, d] = todayStr().split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
   function firstChar(str){ return [...(str || '')][0] || ''; }
 
   function withLoading(btn, fn){
@@ -740,7 +750,7 @@
   }
 
   function monthlyTotal(){
-    const { dStart, dEnd } = getPeriodRange('month', new Date(), state.startDay);
+    const { dStart, dEnd } = getPeriodRange('month', todayDate(), state.startDay);
     const startStr = formatD(dStart), endStr = formatD(dEnd);
     return state.expenses
       .filter(e => e.type === 'expense' && e.date >= startStr && e.date <= endStr)
