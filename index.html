@@ -320,7 +320,7 @@
       <input type="text" id="searchInput" placeholder="🔍 搜尋備註或金額…" style="padding-right:38px;">
       <button id="searchClearBtn" style="display:none; position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:var(--cream); width:24px; height:24px; border-radius:50%; font-size:12px; cursor:pointer; color:var(--ink);">✕</button>
     </div>
-    <div id="periodNavBar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; background:#FFFCFA; border:1px solid var(--line); border-radius:14px; padding:6px;">
+    <div id="periodNavBar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; background:#FFFCFA; border:1px solid var(--line); border-radius:14px; padding:6px;">
       <button class="icon-btn" id="listPrevBtn" style="width:36px;height:36px;border:none;background:transparent;box-shadow:none;">&lt;</button>
       <div style="text-align:center;">
         <div id="listPeriodLabel" style="font-weight:700; font-size:15px;"></div>
@@ -852,7 +852,7 @@
     const searching = keyword.length > 0;
 
     // 搜尋時跨所有區間找，不受目前月份／年度限制
-    $('periodNavBar').style.display = searching ? 'none' : '';
+    $('periodNavBar').style.display = searching ? 'none' : 'flex';
     $('searchClearBtn').style.display = searching ? '' : 'none';
 
     const el = $('listContent');
