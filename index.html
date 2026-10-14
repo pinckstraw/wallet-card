@@ -316,7 +316,11 @@
       </div>
       <button class="ghost-btn" id="clearExpensesBtn" style="width:auto; padding:8px 14px; font-size:12px;">🗑 清空紀錄</button>
     </div>
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; background:#FFFCFA; border:1px solid var(--line); border-radius:14px; padding:6px;">
+    <div style="position:relative; margin-bottom:12px;">
+      <input type="text" id="searchInput" placeholder="🔍 搜尋備註或金額…" style="padding-right:38px;">
+      <button id="searchClearBtn" style="display:none; position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:var(--cream); width:24px; height:24px; border-radius:50%; font-size:12px; cursor:pointer; color:var(--ink);">✕</button>
+    </div>
+    <div id="periodNavBar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; background:#FFFCFA; border:1px solid var(--line); border-radius:14px; padding:6px;">
       <button class="icon-btn" id="listPrevBtn" style="width:36px;height:36px;border:none;background:transparent;box-shadow:none;">&lt;</button>
       <div style="text-align:center;">
         <div id="listPeriodLabel" style="font-weight:700; font-size:15px;"></div>
@@ -324,6 +328,7 @@
       </div>
       <button class="icon-btn" id="listNextBtn" style="width:36px;height:36px;border:none;background:transparent;box-shadow:none;">&gt;</button>
     </div>
+    <div id="searchSummary" style="display:none; font-size:12px; font-weight:600; color:var(--ink-soft); margin-bottom:12px; text-align:center;"></div>
     <div id="listContent"></div>
   </div>
 
@@ -825,18 +830,50 @@
     });
   }
 
+  function matchesSearch(e, keyword){
+    const kw = keyword.trim().toLowerCase();
+    if(!kw) return true;
+    // 備註比對
+    if((e.note || '').toLowerCase().includes(kw)) return true;
+    // 分類名稱也一併比對，找「餐飲」之類會更直覺
+    if((categoryById(e.categoryId).name || '').toLowerCase().includes(kw)) return true;
+    // 金額比對：純數字時用「包含」比對，例如打 65 可找到 65、650、1650
+    if(/^\d+$/.test(kw) && String(Math.round(Number(e.amount))).includes(kw)) return true;
+    return false;
+  }
+
   function renderList(){
     const { dStart, dEnd, labelStr, subStr } = getPeriodRange(listState.mode, listState.date, state.startDay);
     $('listPeriodLabel').textContent = labelStr;
     $('listPeriodSub').textContent = subStr;
     const startStr = formatD(dStart), endStr = formatD(dEnd);
 
+    const keyword = ($('searchInput').value || '').trim();
+    const searching = keyword.length > 0;
+
+    // 搜尋時跨所有區間找，不受目前月份／年度限制
+    $('periodNavBar').style.display = searching ? 'none' : '';
+    $('searchClearBtn').style.display = searching ? '' : 'none';
+
     const el = $('listContent');
-    const items = state.expenses
-      .filter(e => e.date >= startStr && e.date <= endStr)
-      .sort((a,b)=> (b.createdAt||b.date).localeCompare(a.createdAt||a.date));
+    const items = (searching
+        ? state.expenses.filter(e => matchesSearch(e, keyword))
+        : state.expenses.filter(e => e.date >= startStr && e.date <= endStr)
+      ).sort((a,b)=> (b.createdAt||b.date).localeCompare(a.createdAt||a.date));
+
+    const summaryEl = $('searchSummary');
+    if(searching){
+      const spent = items.filter(e => e.type === 'expense').reduce((s,e)=> s + Number(e.amount), 0);
+      summaryEl.style.display = '';
+      summaryEl.textContent = '搜尋全部紀錄：共 ' + items.length + ' 筆，消費合計 NT$' + fmt(spent);
+    } else {
+      summaryEl.style.display = 'none';
+    }
+
     if(items.length === 0){
-      el.innerHTML = '<div class="empty-state"><div class="emoji">🧾</div><p>這個區間內沒有消費紀錄</p></div>';
+      el.innerHTML = searching
+        ? '<div class="empty-state"><div class="emoji">🔍</div><p>找不到符合「'+keyword+'」的紀錄</p></div>'
+        : '<div class="empty-state"><div class="emoji">🧾</div><p>這個區間內沒有消費紀錄</p></div>';
       return;
     }
     el.innerHTML = items.map(e => {
@@ -1252,6 +1289,9 @@
     $('payModalOverlay').classList.add('show');
   };
 
+  $('searchInput').addEventListener('input', () => renderList());
+  $('searchClearBtn').onclick = () => { $('searchInput').value = ''; renderList(); };
+
   $('clearExpensesBtn').onclick = () => {
     if(state.expenses.length === 0){ toast('目前沒有任何紀錄'); return; }
     if(confirm('確定要清空「所有」消費與繳費紀錄嗎？這個動作無法復原。')){
@@ -1355,7 +1395,10 @@
     }, { passive: true });
   }
 
-  attachSwipeNav($('listContent'), () => $('listNextBtn').click(), () => $('listPrevBtn').click());
+  // 搜尋中不切換區間，避免結果突然跳掉
+  attachSwipeNav($('listContent'),
+    () => { if(!$('searchInput').value.trim()) $('listNextBtn').click(); },
+    () => { if(!$('searchInput').value.trim()) $('listPrevBtn').click(); });
   attachSwipeNav($('chartCard'), () => $('chartNextBtn').click(), () => $('chartPrevBtn').click());
 
   $('editCancelBtn').onclick = () => $('editModalOverlay').classList.remove('show');
