@@ -239,6 +239,10 @@
     display:none; align-items:flex-end; justify-content:center;
   }
   .modal-overlay.show{display:flex;}
+  html.modal-open, html.modal-open body{overflow:hidden;}
+  body.modal-lock{position:fixed; left:0; right:0; width:100%;}
+  .modal-overlay{overscroll-behavior:contain; touch-action:none;}
+  .modal{overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y;}
   .modal{
     background:var(--bg); width:100%; max-width:480px; border-radius:24px 24px 0 0;
     padding:22px 20px 28px; max-height:85vh; overflow-y:auto;
@@ -519,6 +523,18 @@
 
   const CATEGORY_COLORS = ['#FF84BA','#99C2FF','#FFDF82','#C9A8FF','#8FE3C4','#FFB199','#F4A65B','#7FB2E5'];
 
+  // iPhone「加入主畫面」後是另一個獨立空間，記不住設定：設定會帶在網址上（?u=&k=&d=），從網址補回來
+  (function(){
+    try{
+      const q = new URLSearchParams(location.search);
+      if(!localStorage.getItem('walletcard_webhook') && q.get('u') && q.get('k')){
+        localStorage.setItem('walletcard_webhook', q.get('u'));
+        localStorage.setItem('walletcard_token', q.get('k'));
+        if(q.get('d')) localStorage.setItem('walletcard_startDay', q.get('d'));
+      }
+    }catch(err){}
+  })();
+
   let state = {
     webhookUrl: localStorage.getItem('walletcard_webhook') || '',
     token: localStorage.getItem('walletcard_token') || '',
@@ -674,6 +690,7 @@
       setSyncStatus('ok');
       setEntryEnabled(true);
       renderAll();
+      rememberInUrl();
     }catch(err){
       setConn(false);
       const msg = describeNetworkError(err);
@@ -717,6 +734,16 @@
       setSyncStatus('offline', err && err.name === 'AbortError' ? '連線逾時' : '寫入失敗');
       return null;
     }
+  }
+
+  // 連上後把設定記在網址上，iPhone「加入主畫面」時會一起記住
+  function rememberInUrl(){
+    try{
+      if(!state.webhookUrl || !state.token) return;
+      const q = new URLSearchParams({ u: state.webhookUrl, k: state.token, d: String(state.startDay) });
+      const want = location.pathname + '?' + q.toString();
+      if(location.pathname + location.search !== want) history.replaceState(null, '', want);
+    }catch(err){}
   }
 
   function applyData(data){
@@ -1015,10 +1042,22 @@
       const d = document.createElement('div');
       d.style.background = c;
       d.onclick = () => {
-        const cat = categoryById(colorPickTargetId);
-        apiPost('updateCategory', { id: colorPickTargetId, name: cat.name, color: c }).then(()=> {
-          $('colorPickModalOverlay').classList.remove('show');
-          toast('顏色已更新');
+        // 先在畫面上馬上換色，再到背景儲存；存失敗就換回原本的顏色
+        const id = colorPickTargetId;
+        const cat = state.categories.find(x => x.id === id);
+        if(!cat) return;
+        const oldColor = cat.color;
+        cat.color = c;
+        $('colorPickModalOverlay').classList.remove('show');
+        renderAll();
+        toast('儲存中…');
+        apiPost('updateCategory', { id, name: cat.name, color: c }).then(res => {
+          if(res){ toast('顏色已儲存'); }
+          else {
+            const back = state.categories.find(x => x.id === id);
+            if(back){ back.color = oldColor; renderAll(); }
+            toast('沒存成功，顏色已換回');
+          }
         });
       };
       el.appendChild(d);
@@ -1487,6 +1526,30 @@
     renderList();
     apiGet().then(()=> { toast('已儲存設定'); $('settingsModalOverlay').classList.remove('show'); });
   };
+
+  // 跳出視窗打開時，背景固定不動，只有視窗本身可以滑
+  (function(){
+    let lockedY = 0, locked = false;
+    const overlays = Array.from(document.querySelectorAll('.modal-overlay'));
+    function update(){
+      const any = overlays.some(o => o.classList.contains('show'));
+      if(any && !locked){
+        lockedY = window.scrollY || 0;
+        document.documentElement.classList.add('modal-open');
+        document.body.classList.add('modal-lock');
+        document.body.style.top = (-lockedY) + 'px';
+        locked = true;
+      } else if(!any && locked){
+        document.documentElement.classList.remove('modal-open');
+        document.body.classList.remove('modal-lock');
+        document.body.style.top = '';
+        window.scrollTo(0, lockedY);
+        locked = false;
+      }
+    }
+    const mo = new MutationObserver(update);
+    overlays.forEach(o => mo.observe(o, { attributes: true, attributeFilter: ['class'] }));
+  })();
 
   [ $('editModalOverlay'), $('payModalOverlay'), $('settingsModalOverlay'), $('colorPickModalOverlay'), $('quickAddModalOverlay') ].forEach(ov => {
     ov.addEventListener('click', (e) => { if(e.target === ov) ov.classList.remove('show'); });
