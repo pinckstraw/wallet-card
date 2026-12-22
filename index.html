@@ -95,7 +95,7 @@
   .field-row{display:flex; gap:10px; margin-bottom:10px;}
   .field{flex:1; display:flex; flex-direction:column; gap:5px;}
   label{font-size:11px; font-weight:600; color:var(--ink-soft);}
-  input[type=number], input[type=text], input[type=date]{
+  input[type=number], input[type=text], input[type=password], input[type=date]{
     border:1.5px solid var(--line); border-radius:var(--radius-sm);
     padding:10px 12px; font-size:15px; font-family:'Inter',sans-serif;
     background:#FFFCFA; color:var(--ink); width:100%;
@@ -239,6 +239,9 @@
     display:none; align-items:flex-end; justify-content:center;
   }
   .modal-overlay.show{display:flex;}
+  .pw-wrap{position:relative;}
+  .pw-wrap input{padding-right:52px;}
+  .pw-eye{position:absolute; right:6px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:13px; color:var(--ink-soft); padding:8px; cursor:pointer;}
   html.modal-open, html.modal-open body{overflow:hidden;}
   body.modal-lock{position:fixed; left:0; right:0; width:100%;}
   .modal-overlay{overscroll-behavior:contain; touch-action:none;}
@@ -508,7 +511,7 @@
     </div>
     <div class="field" style="margin-bottom:12px;">
       <label>通關密語</label>
-      <input type="text" id="tokenInput" placeholder="跟 Code.gs 裡 ACCESS_TOKEN 一樣的字串">
+      <div class="pw-wrap"><input type="password" id="tokenInput" autocomplete="off" placeholder="跟 Code.gs 裡 ACCESS_TOKEN 一樣的字串"><button type="button" class="pw-eye" id="tokenEye">顯示</button></div>
     </div>
     <div class="status-line" id="connStatus"><span class="status-dot" style="background:#ccc;"></span>尚未連接</div>
     <div class="modal-actions">
@@ -1495,6 +1498,7 @@
   $('settingsBtn').onclick = () => {
     $('webhookInput').value = state.webhookUrl;
     $('tokenInput').value = state.token;
+    $('tokenInput').type = 'password'; $('tokenEye').textContent = '顯示';
     $('startDayInput').value = state.startDay;
     renderDisplayModePicker();
     setConn(!!state.webhookUrl);
@@ -1525,6 +1529,13 @@
     renderChart();
     renderList();
     apiGet().then(()=> { toast('已儲存設定'); $('settingsModalOverlay').classList.remove('show'); });
+  };
+
+  $('tokenEye').onclick = () => {
+    const inp = $('tokenInput');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('tokenEye').textContent = show ? '隱藏' : '顯示';
   };
 
   // 跳出視窗打開時，背景固定不動，只有視窗本身可以滑
