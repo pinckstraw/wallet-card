@@ -832,12 +832,20 @@
     }
     $('heroLastPay').textContent = last ? '上次繳費紀錄：' + last : '尚未有繳費紀錄';
     const hc = $('heroCards');
-    if(cardsActive() && state.displayMode !== 'monthly'){
-      // 只在「累積待收款」模式顯示；預設收起，點一下才展開，不搶總金額的焦點
-      const parts = state.cards.map(n => n.replace(/[<>&]/g,'') + ' NT$' + fmt(Math.max(cardBalance(n),0)));
-      const none = cardBalance('');
+    if(cardsActive()){
+      // 預設收起，點一下才展開，不搶總金額的焦點
+      // 累積模式列各卡待繳；本月模式列各卡本月消費
+      const monthly = state.displayMode === 'monthly';
+      let mStart = '', mEnd = '';
+      if(monthly){ const r = getPeriodRange('month', todayDate(), state.startDay); mStart = formatD(r.dStart); mEnd = formatD(r.dEnd); }
+      const val = n => monthly
+        ? state.expenses.filter(e => e.type === 'expense' && (e.cardId || '') === n && e.date >= mStart && e.date <= mEnd).reduce((s,e)=> s + Number(e.amount), 0)
+        : Math.max(cardBalance(n), 0);
+      const parts = state.cards.map(n => n.replace(/[<>&]/g,'') + ' NT$' + fmt(val(n)));
+      const none = val('');
       if(none > 0) parts.push('未指定 NT$' + fmt(none));
-      hc.innerHTML = (heroCardsOpen ? '各卡待繳 ▾<br>' + parts.join('<br>') : '各卡待繳 ▸');
+      const title = monthly ? '各卡本月' : '各卡待繳';
+      hc.innerHTML = heroCardsOpen ? title + ' ▾<br>' + parts.join('<br>') : title + ' ▸';
       hc.style.display = '';
     } else {
       hc.style.display = 'none';
