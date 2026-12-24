@@ -121,6 +121,9 @@
     border:1.5px solid var(--line); background:#fff; cursor:pointer; color:var(--ink-soft);
   }
   .chip.active{border-color:transparent; color:var(--ink);}
+  .card-filter-wrap{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch;}
+  .card-filter-wrap::-webkit-scrollbar{display:none;}
+  .card-filter-wrap .chip{flex-shrink:0; white-space:nowrap;}
   
   .primary-btn{
     width:100%; border:none; border-radius:var(--radius-md);
@@ -1028,7 +1031,7 @@
           + '<div class="cat-dot" style="background:#DDEFE0;">✓</div>'
           + '<div class="li-main"><div class="li-cat">繳納紀錄</div>'
           + (e.note ? '<div class="li-note">'+e.note+'</div>' : '')
-          + '<div class="li-date">'+e.date+(e.cardId ? '・'+e.cardId : '')+'</div></div>'
+          + '<div class="li-date">'+e.date+(e.cardId ? '・<span style="white-space:nowrap;">'+e.cardId.replace(/[<>&]/g,'')+'</span>' : '')+'</div></div>'
           + '<div class="li-amount payment">-NT$'+fmt(e.amount)+'</div>'
           + '<div class="li-actions"><button data-del="'+e.id+'">✕</button></div>'
           + '</div>';
@@ -1039,7 +1042,7 @@
         + '<div class="li-main">'
           + '<div class="li-cat">'+cat.name+'</div>'
           + '<div class="li-note">'+(e.note || '（無備註）')+'</div>'
-          + '<div class="li-date">'+e.date+(e.cardId ? '・'+e.cardId : '')+'</div>'
+          + '<div class="li-date">'+e.date+(e.cardId ? '・<span style="white-space:nowrap;">'+e.cardId.replace(/[<>&]/g,'')+'</span>' : '')+'</div>'
         + '</div>'
         + '<div class="li-amount">NT$'+fmt(e.amount)+'</div>'
         + '<div class="li-actions">'
