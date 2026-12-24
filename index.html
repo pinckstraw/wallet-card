@@ -290,6 +290,7 @@
       </div>
       <div class="ch-amount"><small>NT$</small><span id="heroTotal">0</span></div>
       <div class="ch-sub" id="heroLastPay">尚未有繳費紀錄</div>
+      <div class="ch-sub" id="heroCards" style="display:none; cursor:pointer; font-size:10px; opacity:.5; margin-top:2px; line-height:1.6;"></div>
     </div>
 
     <div class="add-card">
@@ -311,6 +312,7 @@
       </div>
       <label style="margin-bottom:8px; display:block;">分類</label>
       <div class="chip-row" id="catPicker"></div>
+      <div class="card-pick-wrap"><label style="margin-bottom:8px; display:block;">卡片</label><div class="chip-row" id="cardPicker"></div></div>
       <button class="primary-btn" id="addExpenseBtn">＋ 加入紀錄</button>
     </div>
   </div>
@@ -335,6 +337,7 @@
       </div>
       <button class="icon-btn" id="listNextBtn" style="width:36px;height:36px;border:none;background:transparent;box-shadow:none;">&gt;</button>
     </div>
+    <div class="chip-row card-filter-wrap" id="listCardFilter" style="display:none;"></div>
     <div id="searchSummary" style="display:none; font-size:12px; font-weight:600; color:var(--ink-soft); margin-bottom:12px; text-align:center;"></div>
     <div id="listContent"></div>
   </div>
@@ -359,10 +362,16 @@
         <button class="icon-btn" id="chartNextBtn" style="width:36px;height:36px;border:none;background:transparent;box-shadow:none;">&gt;</button>
       </div>
 
+      <div class="chip-row card-filter-wrap" id="chartCardFilter" style="display:none;"></div>
       <div id="periodCompare" style="text-align:center; font-size:12px; font-weight:700; margin-bottom:14px;"></div>
 
       <canvas id="pieChart" height="220"></canvas>
       <div id="breakdownList" style="margin-top:16px;"></div>
+
+      <div id="cardBarsWrap" style="display:none; margin-top:22px; padding-top:18px; border-top:1px solid var(--line);">
+        <h2 style="margin:0 0 12px; font-family:'Baloo 2',sans-serif; font-size:16px;">各卡消費</h2>
+        <div id="cardBars"></div>
+      </div>
 
       <div id="trendChartWrap" style="display:none; margin-top:22px; padding-top:18px; border-top:1px solid var(--line);">
         <h2 style="margin:0 0 12px; font-family:'Baloo 2',sans-serif; font-size:16px;">每月消費趨勢</h2>
@@ -409,6 +418,7 @@
     </div>
     <label style="margin-bottom:8px; display:block;">分類</label>
     <div class="chip-row" id="fabCatPicker"></div>
+    <div class="card-pick-wrap"><label style="margin-bottom:8px; display:block;">卡片</label><div class="chip-row" id="fabCardPicker"></div></div>
     <div class="modal-actions">
       <button class="ghost-btn" id="fabCancelBtn">取消</button>
       <button class="primary-btn" id="fabAddExpenseBtn">＋ 加入紀錄</button>
@@ -443,6 +453,7 @@
     </div>
     <label style="margin-bottom:8px; display:block;">分類</label>
     <div class="chip-row" id="editCatPicker"></div>
+    <div class="card-pick-wrap"><label style="margin-bottom:8px; display:block;">卡片</label><div class="chip-row" id="editCardPicker"></div></div>
     <div class="modal-actions">
       <button class="ghost-btn" id="editCancelBtn">取消</button>
       <button class="primary-btn" id="editSaveBtn">儲存變更</button>
@@ -468,6 +479,7 @@
       <label>備註（選填）</label>
       <input type="text" id="payNote" placeholder="例如：自動扣款、超商繳費…">
     </div>
+    <div class="card-pick-wrap"><label style="margin-bottom:8px; display:block;">繳哪張卡</label><div class="chip-row" id="payCardPicker"></div></div>
     <div class="modal-actions">
       <button class="ghost-btn" id="payCancelBtn">取消</button>
       <button class="primary-btn" id="paySaveBtn">確認登記</button>
@@ -503,6 +515,18 @@
         <div class="chip" data-mode="balance">累積待收款</div>
         <div class="chip" data-mode="monthly">本月消費總額</div>
       </div>
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label>記帳時選卡片</label>
+      <div class="chip-row" id="cardOnPicker" style="margin-bottom:0;">
+        <div class="chip" data-on="0">不顯示</div>
+        <div class="chip" data-on="1">顯示</div>
+      </div>
+    </div>
+    <div class="field" id="cardNamesField" style="margin-bottom:12px;">
+      <label>我的卡片（用逗號分開）</label>
+      <input type="text" id="cardNamesInput" placeholder="例如：國泰, 台新, 玉山">
     </div>
 
     <div class="field" style="margin-bottom:12px;">
@@ -543,6 +567,11 @@
     token: localStorage.getItem('walletcard_token') || '',
     startDay: parseInt(localStorage.getItem('walletcard_startDay')) || 1,
     displayMode: localStorage.getItem('walletcard_displayMode') || 'balance',
+    cardOn: localStorage.getItem('walletcard_cardOn') === '1',
+    cards: (()=>{ try { return JSON.parse(localStorage.getItem('walletcard_cards')) || []; } catch(e){ return []; } })(),
+    selectedCard: localStorage.getItem('walletcard_lastCard') || null,
+    editSelectedCard: null,
+    paySelectedCard: null,
     expenses: [],
     categories: [],
     selectedCat: null,
@@ -802,6 +831,80 @@
       $('heroTotal').textContent = fmt(Math.max(totalBalance(), 0));
     }
     $('heroLastPay').textContent = last ? '上次繳費紀錄：' + last : '尚未有繳費紀錄';
+    const hc = $('heroCards');
+    if(cardsActive() && state.displayMode !== 'monthly'){
+      // 只在「累積待收款」模式顯示；預設收起，點一下才展開，不搶總金額的焦點
+      const parts = state.cards.map(n => n.replace(/[<>&]/g,'') + ' NT$' + fmt(Math.max(cardBalance(n),0)));
+      const none = cardBalance('');
+      if(none > 0) parts.push('未指定 NT$' + fmt(none));
+      hc.innerHTML = (heroCardsOpen ? '各卡待繳 ▾<br>' + parts.join('<br>') : '各卡待繳 ▸');
+      hc.style.display = '';
+    } else {
+      hc.style.display = 'none';
+    }
+  }
+
+  let heroCardsOpen = false;
+  $('heroCards').onclick = () => { heroCardsOpen = !heroCardsOpen; renderHero(); };
+  function cardsActive(){ return state.cardOn && state.cards.length > 0; }
+  // 紀錄、分析各自的卡片篩選：'' = 全部，'__none' = 未指定
+  let listCardFilter = '', chartCardFilter = '';
+  function passCard(e, f){
+    if(!cardsActive() || !f) return true;
+    return f === '__none' ? !(e.cardId || '') : (e.cardId || '') === f;
+  }
+  function renderCardFilter(elId, current, onPick){
+    const el = $(elId);
+    if(!cardsActive()){ el.style.display = 'none'; return; }
+    el.style.display = '';
+    const opts = [['', '全部卡片']].concat(state.cards.map(n => [n, n]));
+    if(state.expenses.some(e => !(e.cardId || ''))) opts.push(['__none', '未指定']);
+    el.innerHTML = '';
+    opts.forEach(([v, label]) => {
+      const chip = document.createElement('div');
+      const on = v === current;
+      chip.className = 'chip' + (on ? ' active' : '');
+      if(on) chip.style.background = 'var(--yellow)';
+      chip.textContent = label;
+      chip.onclick = () => onPick(v);
+      el.appendChild(chip);
+    });
+  }
+  function cardBalance(name){
+    return state.expenses.filter(e => (e.cardId || '') === name)
+      .reduce((sum, e) => sum + (e.type === 'payment' ? -Number(e.amount) : Number(e.amount)), 0);
+  }
+  function updatePayHint(){
+    if(cardsActive() && state.paySelectedCard){
+      $('payModalHint').textContent = state.paySelectedCard + ' 目前待繳約 NT$' + fmt(Math.max(cardBalance(state.paySelectedCard),0)) + '，可以只填部分金額';
+    } else {
+      $('payModalHint').textContent = '目前待收款約 NT$' + fmt(Math.max(totalBalance(),0)) + '，可以只填部分金額';
+    }
+  }
+  function renderCardPickers(){
+    const on = cardsActive();
+    document.querySelectorAll('.card-pick-wrap').forEach(w => w.style.display = on ? '' : 'none');
+    if(!on) return;
+    if(state.selectedCard && !state.cards.includes(state.selectedCard)) state.selectedCard = null;
+    [['cardPicker','selectedCard'],['fabCardPicker','selectedCard'],['editCardPicker','editSelectedCard'],['payCardPicker','paySelectedCard']].forEach(([pid, key]) => {
+      const el = $(pid); el.innerHTML = '';
+      const names = state.cards.slice();
+      if(key === 'editSelectedCard' && state.editSelectedCard && !names.includes(state.editSelectedCard)) names.push(state.editSelectedCard);
+      names.forEach(name => {
+        const isOn = state[key] === name;
+        const chip = document.createElement('div');
+        chip.className = 'chip' + (isOn ? ' active' : '');
+        if(isOn) chip.style.background = 'var(--yellow)';
+        chip.textContent = name;
+        chip.onclick = () => {
+          state[key] = name;
+          if(key === 'selectedCard') localStorage.setItem('walletcard_lastCard', name);
+          if(key === 'paySelectedCard') updatePayHint();
+          renderCardPickers();
+        };
+        el.appendChild(chip);
+      });
+    });
   }
 
   function renderPickers(){
@@ -818,6 +921,7 @@
         el.appendChild(chip);
       });
     });
+    renderCardPickers();
   }
 
   function recentNoteEntries(){
@@ -867,6 +971,8 @@
     if((e.note || '').toLowerCase().includes(kw)) return true;
     // 分類名稱也一併比對，找「餐飲」之類會更直覺
     if((categoryById(e.categoryId).name || '').toLowerCase().includes(kw)) return true;
+    // 卡片名稱
+    if((e.cardId || '').toLowerCase().includes(kw)) return true;
     // 金額比對：純數字時用「包含」比對，例如打 65 可找到 65、650、1650
     if(/^\d+$/.test(kw) && String(Math.round(Number(e.amount))).includes(kw)) return true;
     return false;
@@ -885,11 +991,13 @@
     $('periodNavBar').style.display = searching ? 'none' : 'flex';
     $('searchClearBtn').style.display = searching ? '' : 'none';
 
+    if(cardsActive() && listCardFilter && listCardFilter !== '__none' && !state.cards.includes(listCardFilter)) listCardFilter = '';
+    renderCardFilter('listCardFilter', listCardFilter, v => { listCardFilter = v; renderList(); });
     const el = $('listContent');
     const items = (searching
         ? state.expenses.filter(e => matchesSearch(e, keyword))
         : state.expenses.filter(e => e.date >= startStr && e.date <= endStr)
-      ).sort((a,b)=> (b.createdAt||b.date).localeCompare(a.createdAt||a.date));
+      ).filter(e => passCard(e, listCardFilter)).sort((a,b)=> (b.createdAt||b.date).localeCompare(a.createdAt||a.date));
 
     const summaryEl = $('searchSummary');
     if(searching){
@@ -912,7 +1020,7 @@
           + '<div class="cat-dot" style="background:#DDEFE0;">✓</div>'
           + '<div class="li-main"><div class="li-cat">繳納紀錄</div>'
           + (e.note ? '<div class="li-note">'+e.note+'</div>' : '')
-          + '<div class="li-date">'+e.date+'</div></div>'
+          + '<div class="li-date">'+e.date+(e.cardId ? '・'+e.cardId : '')+'</div></div>'
           + '<div class="li-amount payment">-NT$'+fmt(e.amount)+'</div>'
           + '<div class="li-actions"><button data-del="'+e.id+'">✕</button></div>'
           + '</div>';
@@ -923,7 +1031,7 @@
         + '<div class="li-main">'
           + '<div class="li-cat">'+cat.name+'</div>'
           + '<div class="li-note">'+(e.note || '（無備註）')+'</div>'
-          + '<div class="li-date">'+e.date+'</div>'
+          + '<div class="li-date">'+e.date+(e.cardId ? '・'+e.cardId : '')+'</div>'
         + '</div>'
         + '<div class="li-amount">NT$'+fmt(e.amount)+'</div>'
         + '<div class="li-actions">'
@@ -1146,7 +1254,7 @@
     const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
     const monthTotals = new Array(12).fill(0);
     state.expenses.forEach(e => {
-      if(e.type !== 'expense') return;
+      if(e.type !== 'expense' || !passCard(e, chartCardFilter)) return;
       const parts = e.date.split('-');
       if(Number(parts[0]) === year) monthTotals[Number(parts[1]) - 1] += Number(e.amount);
     });
@@ -1173,7 +1281,10 @@
     const startStr = formatD(dStart);
     const endStr = formatD(dEnd);
 
-    const rows = state.expenses.filter(e => e.type === 'expense' && e.date >= startStr && e.date <= endStr);
+    if(cardsActive() && chartCardFilter && chartCardFilter !== '__none' && !state.cards.includes(chartCardFilter)) chartCardFilter = '';
+    renderCardFilter('chartCardFilter', chartCardFilter, v => { chartCardFilter = v; renderChart(); });
+    const rows = state.expenses.filter(e => e.type === 'expense' && e.date >= startStr && e.date <= endStr && passCard(e, chartCardFilter));
+    renderCardBars(rows);
 
     if(chartState.mode === 'month'){
       const prevDate = new Date(chartState.date);
@@ -1181,7 +1292,7 @@
       const prevRange = getPeriodRange('month', prevDate, state.startDay);
       const prevStart = formatD(prevRange.dStart), prevEnd = formatD(prevRange.dEnd);
       const prevTotal = state.expenses
-        .filter(e => e.type === 'expense' && e.date >= prevStart && e.date <= prevEnd)
+        .filter(e => e.type === 'expense' && e.date >= prevStart && e.date <= prevEnd && passCard(e, chartCardFilter))
         .reduce((s,e)=> s + Number(e.amount), 0);
       const curTotal = rows.reduce((s,e)=> s + Number(e.amount), 0);
       renderPeriodCompare(curTotal, prevTotal);
@@ -1259,6 +1370,23 @@
     });
   }
 
+  // 選「全部卡片」時，列出這個區間每張卡各花多少
+  function renderCardBars(rows){
+    const wrap = $('cardBarsWrap');
+    if(!cardsActive() || chartCardFilter || rows.length === 0){ wrap.style.display = 'none'; return; }
+    const sums = state.cards.map(n => [n, rows.filter(e => (e.cardId || '') === n).reduce((s,e)=> s + Number(e.amount), 0)]);
+    const none = rows.filter(e => !(e.cardId || '')).reduce((s,e)=> s + Number(e.amount), 0);
+    if(none > 0) sums.push(['未指定', none]);
+    const list = sums.filter(x => x[1] > 0).sort((a,b)=> b[1]-a[1]);
+    const max = Math.max(...list.map(x => x[1]), 1);
+    wrap.style.display = '';
+    $('cardBars').innerHTML = list.map(([n, v]) =>
+      '<div style="margin-bottom:10px; font-size:13px;">'
+      + '<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span style="font-weight:600;">'+n.replace(/[<>&]/g,'')+'</span><span>NT$'+fmt(v)+'</span></div>'
+      + '<div style="background:#F3E6EC; border-radius:6px; height:8px;"><div style="width:'+Math.round(v/max*100)+'%; background:var(--pink); height:8px; border-radius:6px;"></div></div>'
+      + '</div>').join('');
+  }
+
   let currentChartRows = [];
   let openCategoryId = null;
 
@@ -1311,6 +1439,7 @@
     if(!e) return;
     state.editingId = id;
     state.editSelectedCat = e.categoryId;
+    state.editSelectedCard = e.cardId || null;
     $('editAmount').value = e.amount;
     $('editDate').value = e.date;
     $('editNote').value = e.note || '';
@@ -1323,8 +1452,14 @@
   }
 
   $('globalPayBtn').onclick = () => {
-    const bal = totalBalance();
-    $('payModalHint').textContent = '目前待收款約 NT$' + fmt(Math.max(bal,0)) + '，可以只填部分金額';
+    if(cardsActive()){
+      // 預設選第一張還有待繳的卡
+      state.paySelectedCard = state.cards.find(n => cardBalance(n) > 0) || state.cards[0];
+    } else {
+      state.paySelectedCard = null;
+    }
+    renderCardPickers();
+    updatePayHint();
     $('payAmount').value = '';
     $('payDate').value = todayStr();
     $('payNote').value = '';
@@ -1370,9 +1505,10 @@
     const amount = parseFloat($('amountInput').value);
     if(!amount || amount <= 0){ toast('請輸入正確的金額'); return; }
     if(!state.selectedCat){ toast('請選擇一個分類'); return; }
+    if(cardsActive() && !state.selectedCard){ toast('請選擇一張卡片'); return; }
     withLoading($('addExpenseBtn'), () => apiPost('addExpense', {
       amount, date: $('dateInput').value, note: $('noteInput').value,
-      categoryId: state.selectedCat, type: 'expense'
+      categoryId: state.selectedCat, type: 'expense', cardId: cardsActive() ? state.selectedCard : ''
     }).then(res => {
       if(res){
         $('amountInput').value=''; $('noteInput').value=''; $('dateInput').value = todayStr();
@@ -1397,9 +1533,10 @@
     const amount = parseFloat($('fabAmountInput').value);
     if(!amount || amount <= 0){ toast('請輸入正確的金額'); return; }
     if(!state.selectedCat){ toast('請選擇一個分類'); return; }
+    if(cardsActive() && !state.selectedCard){ toast('請選擇一張卡片'); return; }
     withLoading($('fabAddExpenseBtn'), () => apiPost('addExpense', {
       amount, date: $('fabDateInput').value, note: $('fabNoteInput').value,
-      categoryId: state.selectedCat, type: 'expense'
+      categoryId: state.selectedCat, type: 'expense', cardId: cardsActive() ? state.selectedCard : ''
     }).then(res => {
       if(res){
         state.selectedQuickNote = null;
@@ -1449,7 +1586,8 @@
     if(!amount || amount <= 0){ toast('請輸入正確的金額'); return; }
     withLoading($('editSaveBtn'), () => apiPost('updateExpense', {
       id: state.editingId, amount, date: $('editDate').value,
-      note: $('editNote').value, categoryId: state.editSelectedCat, type:'expense'
+      note: $('editNote').value, categoryId: state.editSelectedCat, type:'expense',
+      cardId: cardsActive() ? (state.editSelectedCard || '') : ((state.expenses.find(x => x.id === state.editingId) || {}).cardId || '')
     }).then(()=> { $('editModalOverlay').classList.remove('show'); toast('已儲存變更'); }));
   };
 
@@ -1457,9 +1595,10 @@
   $('paySaveBtn').onclick = () => {
     const amount = parseFloat($('payAmount').value);
     if(!amount || amount <= 0){ toast('請輸入正確的金額'); return; }
+    if(cardsActive() && !state.paySelectedCard){ toast('請選擇要繳哪張卡'); return; }
     withLoading($('paySaveBtn'), () => apiPost('addExpense', {
       amount, date: $('payDate').value, note: $('payNote').value,
-      categoryId: '', type: 'payment'
+      categoryId: '', type: 'payment', cardId: cardsActive() ? state.paySelectedCard : ''
     }).then(res => {
       if(res){ $('payModalOverlay').classList.remove('show'); toast('已登記繳納金額'); }
     }));
@@ -1495,7 +1634,23 @@
     chip.onclick = () => { state.displayMode = chip.dataset.mode; renderDisplayModePicker(); };
   });
 
+  let tmpCardOn = state.cardOn;
+  function renderCardOnPicker(){
+    document.querySelectorAll('#cardOnPicker [data-on]').forEach(chip => {
+      const isActive = (chip.dataset.on === '1') === tmpCardOn;
+      chip.classList.toggle('active', isActive);
+      chip.style.background = isActive ? 'var(--yellow)' : '';
+    });
+    $('cardNamesField').style.display = tmpCardOn ? '' : 'none';
+  }
+  document.querySelectorAll('#cardOnPicker [data-on]').forEach(chip => {
+    chip.onclick = () => { tmpCardOn = chip.dataset.on === '1'; renderCardOnPicker(); };
+  });
+
   $('settingsBtn').onclick = () => {
+    tmpCardOn = state.cardOn;
+    $('cardNamesInput').value = state.cards.join(', ');
+    renderCardOnPicker();
     $('webhookInput').value = state.webhookUrl;
     $('tokenInput').value = state.token;
     $('tokenInput').type = 'password'; $('tokenEye').textContent = '顯示';
@@ -1515,6 +1670,13 @@
     if(!url){ toast('請貼上 Web App 網址'); return; }
     if(!token){ toast('請填入通關密語'); return; }
     if(sDay < 1 || sDay > 28 || isNaN(sDay)){ toast('起始日請設定在 1 到 28 之間'); return; }
+    const cardNames = [...new Set($('cardNamesInput').value.split(/[,，、]/).map(x => x.trim()).filter(Boolean))];
+    if(tmpCardOn && cardNames.length === 0){ toast('請填入至少一張卡片名稱'); return; }
+    state.cardOn = tmpCardOn;
+    state.cards = cardNames;
+    localStorage.setItem('walletcard_cardOn', tmpCardOn ? '1' : '0');
+    localStorage.setItem('walletcard_cards', JSON.stringify(cardNames));
+    renderPickers();
 
     state.webhookUrl = url; 
     state.token = token;
