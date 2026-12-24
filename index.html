@@ -121,6 +121,10 @@
     border:1.5px solid var(--line); background:#fff; cursor:pointer; color:var(--ink-soft);
   }
   .chip.active{border-color:transparent; color:var(--ink);}
+  .hc-toggle{display:inline-block; font-size:11px; font-weight:600; padding:3px 10px; border-radius:12px; background:rgba(255,255,255,.35); opacity:.8;}
+  .hc-grid{display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; margin-top:8px; padding:8px 12px; border-radius:12px; background:rgba(255,255,255,.35); font-size:12px;}
+  .hc-grid div{display:flex; justify-content:space-between; gap:6px; white-space:nowrap;}
+  .hc-grid b{font-family:'JetBrains Mono',monospace; font-weight:600;}
   .card-filter-wrap{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch;}
   .card-filter-wrap::-webkit-scrollbar{display:none;}
   .card-filter-wrap .chip{flex-shrink:0; white-space:nowrap;}
@@ -293,7 +297,7 @@
       </div>
       <div class="ch-amount"><small>NT$</small><span id="heroTotal">0</span></div>
       <div class="ch-sub" id="heroLastPay">尚未有繳費紀錄</div>
-      <div class="ch-sub" id="heroCards" style="display:none; cursor:pointer; font-size:10px; opacity:.5; margin-top:2px; line-height:1.6;"></div>
+      <div class="ch-sub" id="heroCards" style="display:none; cursor:pointer; margin-top:8px; opacity:1;"></div>
     </div>
 
     <div class="add-card">
@@ -844,11 +848,12 @@
       const val = n => monthly
         ? state.expenses.filter(e => e.type === 'expense' && (e.cardId || '') === n && e.date >= mStart && e.date <= mEnd).reduce((s,e)=> s + Number(e.amount), 0)
         : Math.max(cardBalance(n), 0);
-      const parts = state.cards.map(n => n.replace(/[<>&]/g,'') + ' NT$' + fmt(val(n)));
+      const parts = state.cards.map(n => [n.replace(/[<>&]/g,''), val(n)]);
       const none = val('');
-      if(none > 0) parts.push('未指定 NT$' + fmt(none));
+      if(none > 0) parts.push(['未指定', none]);
       const title = monthly ? '各卡本月' : '各卡待繳';
-      hc.innerHTML = heroCardsOpen ? title + ' ▾<br>' + parts.join('<br>') : title + ' ▸';
+      hc.innerHTML = '<span class="hc-toggle">' + title + (heroCardsOpen ? ' ▾' : ' ▸') + '</span>'
+        + (heroCardsOpen ? '<div class="hc-grid">' + parts.map(([n,v]) => '<div><span>'+n+'</span><b>'+fmt(v)+'</b></div>').join('') + '</div>' : '');
       hc.style.display = '';
     } else {
       hc.style.display = 'none';
