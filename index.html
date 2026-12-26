@@ -532,8 +532,8 @@
       </div>
     </div>
     <div class="field" id="cardNamesField" style="margin-bottom:12px;">
-      <label>我的卡片（用逗號分開）</label>
-      <input type="text" id="cardNamesInput" placeholder="例如：國泰, 台新, 玉山">
+      <label>我的卡片（用空格分開）</label>
+      <input type="text" id="cardNamesInput" placeholder="例如：國泰 台新 玉山">
     </div>
 
     <div class="field" style="margin-bottom:12px;">
@@ -1665,7 +1665,7 @@
 
   $('settingsBtn').onclick = () => {
     tmpCardOn = state.cardOn;
-    $('cardNamesInput').value = state.cards.join(', ');
+    $('cardNamesInput').value = state.cards.join(' ');
     renderCardOnPicker();
     $('webhookInput').value = state.webhookUrl;
     $('tokenInput').value = state.token;
@@ -1686,7 +1686,7 @@
     if(!url){ toast('請貼上 Web App 網址'); return; }
     if(!token){ toast('請填入通關密語'); return; }
     if(sDay < 1 || sDay > 28 || isNaN(sDay)){ toast('起始日請設定在 1 到 28 之間'); return; }
-    const cardNames = [...new Set($('cardNamesInput').value.split(/[,，、]/).map(x => x.trim()).filter(Boolean))];
+    const cardNames = [...new Set($('cardNamesInput').value.split(/[\s,，、]+/).map(x => x.trim()).filter(Boolean))];
     if(tmpCardOn && cardNames.length === 0){ toast('請填入至少一張卡片名稱'); return; }
     state.cardOn = tmpCardOn;
     state.cards = cardNames;
