@@ -560,6 +560,21 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="newTokenModalOverlay">
+  <div class="modal">
+    <h3>通關密語已更換，請輸入新的</h3>
+    <div class="hint">輸入一次，這台就會記住，原本的連結和主畫面圖示都能繼續用。</div>
+    <div class="field" style="margin-bottom:8px;">
+      <div class="pw-wrap"><input type="password" id="newTokenAskInput" autocomplete="off" placeholder="新的通關密語"><button type="button" class="pw-eye" id="newTokenAskEye">顯示</button></div>
+    </div>
+    <div id="newTokenAskMsg" style="font-size:12px; color:#D9534F; min-height:16px; margin-bottom:6px;"></div>
+    <div class="modal-actions">
+      <button class="ghost-btn" id="newTokenAskLater">稍後</button>
+      <button class="primary-btn" id="newTokenAskOk">確定</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
 
@@ -718,7 +733,7 @@
       : '同步失敗，請檢查網路連線';
   }
 
-  async function apiGet(){
+  async function apiGet(retried){
     if(!state.webhookUrl){ setSyncStatus('notset'); setEntryEnabled(false); return; }
     setSyncStatus('syncing');
     setEntryEnabled(false);
@@ -727,6 +742,7 @@
       const res = await fetchWithTimeout(url, { method:'GET' });
       const data = await res.json();
       if(data.error === 'unauthorized'){
+        if(retried !== true && await askNewToken()) return apiGet(true);
         setConn(false, true); setSyncStatus('offline', '通關密語不對'); setEntryEnabled(false);
         toast('通關密語不對，請確認設定'); return;
       }
@@ -753,7 +769,7 @@
     }
   }
 
-  async function apiPost(action, data){
+  async function apiPost(action, data, retried){
     if(!state.webhookUrl){ toast('請先在設定裡連接 Google 試算表'); return null; }
     setSyncStatus('syncing', '正在寫入');
     try{
@@ -764,6 +780,7 @@
       });
       const json = await res.json();
       if(json.error === 'unauthorized'){
+        if(!retried && await askNewToken()) return apiPost(action, data, true);
         setConn(false, true); setSyncStatus('offline', '通關密語不對'); setEntryEnabled(false);
         toast('通關密語不對，請確認設定'); return null;
       }
@@ -1724,6 +1741,42 @@
     inp.type = show ? 'text' : 'password';
     $('tokenEye').textContent = show ? '隱藏' : '顯示';
   };
+
+  // 密語在別支手機或試算表被換掉時：跳出視窗輸入新的。這台記住後，原本的連結和主畫面圖示照樣能用，
+  // 剛剛按的那個動作（例如記一筆）也會用新密語自動再送一次，不會不見
+  let tokenAsk = null;
+  function askNewToken(){
+    if(!state.token || $('settingsModalOverlay').classList.contains('show')) return Promise.resolve(false);
+    if(tokenAsk) return tokenAsk;
+    tokenAsk = new Promise(resolve => {
+      const ov = $('newTokenModalOverlay'), inp = $('newTokenAskInput'), msg = $('newTokenAskMsg');
+      inp.value = ''; inp.type = 'password'; $('newTokenAskEye').textContent = '顯示'; msg.textContent = '';
+      ov.classList.add('show');
+      const done = ok => { ov.classList.remove('show'); tokenAsk = null; resolve(ok); };
+      $('newTokenAskLater').onclick = () => done(false);
+      $('newTokenAskEye').onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; $('newTokenAskEye').textContent = show ? '隱藏' : '顯示'; };
+      inp.onkeydown = e => { if(e.key === 'Enter') $('newTokenAskOk').click(); };
+      $('newTokenAskOk').onclick = () => {
+        const nk = inp.value.trim();
+        if(nk.length < 4){ msg.textContent = '通關密語至少要 4 個字'; return; }
+        withLoading($('newTokenAskOk'), async () => {
+          msg.textContent = '';
+          try{
+            const url = state.webhookUrl + (state.webhookUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(nk);
+            const data = await (await fetchWithTimeout(url, { method:'GET' })).json();
+            if(data.error === 'unauthorized'){ msg.textContent = '密語不對，請再試一次（試算表「通關密語」分頁 B1 看得到）'; return; }
+            state.token = nk;
+            try{ localStorage.setItem('walletcard_token', nk); }catch(err){}
+            $('tokenInput').value = nk;
+            rememberInUrl();
+            toast('已換成新的通關密語');
+            done(true);
+          }catch(err){ msg.textContent = describeNetworkError(err); }
+        }, '確認中…');
+      };
+    });
+    return tokenAsk;
+  }
 
   // 在網頁改通關密語：用這支手機目前的密語驗證，新的寫回試算表「通關密語」B1
   $('changeKeyBtn').onclick = () => {
