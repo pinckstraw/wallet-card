@@ -547,6 +547,9 @@
     <details id="changeKeyBox" style="margin:0 0 12px; font-size:12px; color:var(--ink-soft);">
       <summary style="cursor:pointer; font-weight:600;">更改通關密語</summary>
       <div class="field" style="margin:10px 0 8px;">
+        <input type="password" id="curTokenInput" autocomplete="off" placeholder="目前的通關密語">
+      </div>
+      <div class="field" style="margin:0 0 8px;">
         <input type="password" id="newTokenInput" autocomplete="off" placeholder="新的通關密語（至少 4 個字）">
       </div>
       <button type="button" class="ghost-btn" id="changeKeyBtn" style="width:auto; padding:8px 14px; font-size:12px;">更改密語</button>
@@ -562,7 +565,7 @@
 
 <div class="modal-overlay" id="newTokenModalOverlay">
   <div class="modal">
-    <h3>通關密語已更換，請輸入新的</h3>
+    <h3 id="newTokenAskTitle">通關密語已更換，請輸入新的</h3>
     <div class="hint">輸入一次，這台就會記住，原本的連結和主畫面圖示都能繼續用。</div>
     <div class="field" style="margin-bottom:8px;">
       <div class="pw-wrap"><input type="password" id="newTokenAskInput" autocomplete="off" placeholder="新的通關密語"><button type="button" class="pw-eye" id="newTokenAskEye">顯示</button></div>
@@ -586,7 +589,7 @@
       const q = new URLSearchParams(location.search);
       if(!localStorage.getItem('walletcard_webhook') && q.get('u') && q.get('k')){
         localStorage.setItem('walletcard_webhook', q.get('u'));
-        localStorage.setItem('walletcard_token', q.get('k'));
+        if(/^dk_/.test(q.get('k'))) localStorage.setItem('walletcard_token', q.get('k'));
         if(q.get('d')) localStorage.setItem('walletcard_startDay', q.get('d'));
       }
     }catch(err){}
@@ -803,7 +806,7 @@
   // 連上後把設定記在網址上，iPhone「加入主畫面」時會一起記住
   function rememberInUrl(){
     try{
-      if(!state.webhookUrl || !state.token) return;
+      if(!state.webhookUrl || !isDevKey(state.token)) return;
       const q = new URLSearchParams({ u: state.webhookUrl, k: state.token, d: String(state.startDay) });
       const want = location.pathname + '?' + q.toString();
       if(location.pathname + location.search !== want) history.replaceState(null, '', want);
@@ -811,6 +814,7 @@
   }
 
   function applyData(data){
+    if(data && data.deviceKey) adoptDeviceKey(data.deviceKey);
     state.expenses = data.expenses || state.expenses;
     state.categories = data.categories || state.categories;
   }
@@ -1693,12 +1697,13 @@
     $('cardNamesInput').value = state.cards.join(' ');
     renderCardOnPicker();
     $('webhookInput').value = state.webhookUrl;
-    $('tokenInput').value = state.token;
+    $('tokenInput').value = isDevKey(state.token) ? '' : state.token;
+    $('tokenInput').placeholder = isDevKey(state.token) ? '已記住，不用再填' : '試算表「通關密語」分頁 B1 的密語';
     $('tokenInput').type = 'password'; $('tokenEye').textContent = '顯示';
     $('startDayInput').value = state.startDay;
     renderDisplayModePicker();
     setConn(!!state.webhookUrl);
-    $('newTokenInput').value = ''; $('changeKeyBox').open = false;
+    $('curTokenInput').value = ''; $('newTokenInput').value = ''; $('changeKeyBox').open = false;
     $('settingsModalOverlay').classList.add('show');
   };
   
@@ -1706,7 +1711,7 @@
   
   $('settingsSaveBtn').onclick = () => {
     const url = $('webhookInput').value.trim();
-    const token = $('tokenInput').value.trim();
+    const token = $('tokenInput').value.trim() || (isDevKey(state.token) ? state.token : '');
     const sDay = parseInt($('startDayInput').value);
     
     if(!url){ toast('請貼上 Web App 網址'); return; }
@@ -1742,14 +1747,25 @@
     $('tokenEye').textContent = show ? '隱藏' : '顯示';
   };
 
+  // 裝置鑰匙：用密語連上一次後，後台發給這台手機一串亂碼，之後都用它連線。
+  // 網址和主畫面圖示上只放這串亂碼，不放密語；密語一換，所有裝置鑰匙一起失效
+  function isDevKey(t){ return /^dk_/.test(String(t || '')); }
+  function adoptDeviceKey(k){
+    if(!isDevKey(k)) return;
+    state.token = k;
+    try{ localStorage.setItem('walletcard_token', k); }catch(err){}
+    rememberInUrl();
+  }
+
   // 密語在別支手機或試算表被換掉時：跳出視窗輸入新的。這台記住後，原本的連結和主畫面圖示照樣能用，
   // 剛剛按的那個動作（例如記一筆）也會用新密語自動再送一次，不會不見
   let tokenAsk = null;
   function askNewToken(){
-    if(!state.token || $('settingsModalOverlay').classList.contains('show')) return Promise.resolve(false);
+    if(!state.webhookUrl || $('settingsModalOverlay').classList.contains('show')) return Promise.resolve(false);
     if(tokenAsk) return tokenAsk;
     tokenAsk = new Promise(resolve => {
       const ov = $('newTokenModalOverlay'), inp = $('newTokenAskInput'), msg = $('newTokenAskMsg');
+      $('newTokenAskTitle').textContent = state.token ? '通關密語已更換，請輸入新的' : '請輸入通關密語';
       inp.value = ''; inp.type = 'password'; $('newTokenAskEye').textContent = '顯示'; msg.textContent = '';
       ov.classList.add('show');
       const done = ok => { ov.classList.remove('show'); tokenAsk = null; resolve(ok); };
@@ -1767,8 +1783,8 @@
             if(data.error === 'unauthorized'){ msg.textContent = '密語不對，請再試一次（試算表「通關密語」分頁 B1 看得到）'; return; }
             state.token = nk;
             try{ localStorage.setItem('walletcard_token', nk); }catch(err){}
-            $('tokenInput').value = nk;
-            rememberInUrl();
+            adoptDeviceKey(data.deviceKey);
+            $('tokenInput').value = '';
             toast('已換成新的通關密語');
             done(true);
           }catch(err){ msg.textContent = describeNetworkError(err); }
@@ -1780,17 +1796,18 @@
 
   // 在網頁改通關密語：用這支手機目前的密語驗證，新的寫回試算表「通關密語」B1
   $('changeKeyBtn').onclick = () => {
-    const nk = $('newTokenInput').value.trim();
+    const cur = $('curTokenInput').value.trim(), nk = $('newTokenInput').value.trim();
+    if(!cur){ toast('請先輸入目前的通關密語'); return; }
     if(nk.length < 4){ toast('新密語至少 4 個字'); return; }
-    if(!state.webhookUrl || !state.token){ toast('請先輸入目前的通關密語並儲存設定'); return; }
-    if(nk === state.token){ toast('新密語跟目前的一樣'); return; }
+    if(nk === cur){ toast('新密語跟目前的一樣'); return; }
+    if(!state.webhookUrl || !state.token){ toast('請先連上試算表'); return; }
     withLoading($('changeKeyBtn'), async () => {
-      const res = await apiPost('changeKey', { newKey: nk });
+      const res = await apiPost('changeKey', { oldKey: cur, newKey: nk });
       if(!res) return;
       if(res.error){ toast(res.error); return; }
-      state.token = nk;
-      try{ localStorage.setItem('walletcard_token', nk); }catch(err){}
-      $('tokenInput').value = nk;
+      adoptDeviceKey(res.deviceKey);
+      $('tokenInput').value = '';
+      $('curTokenInput').value = '';
       $('newTokenInput').value = '';
       $('changeKeyBox').open = false;
       rememberInUrl();
