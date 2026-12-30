@@ -544,6 +544,14 @@
       <label>通關密語</label>
       <div class="pw-wrap"><input type="password" id="tokenInput" autocomplete="off" placeholder="試算表「通關密語」分頁 B1 的密語"><button type="button" class="pw-eye" id="tokenEye">顯示</button></div>
     </div>
+    <details id="changeKeyBox" style="margin:0 0 12px; font-size:12px; color:var(--ink-soft);">
+      <summary style="cursor:pointer; font-weight:600;">更改通關密語</summary>
+      <div class="field" style="margin:10px 0 8px;">
+        <input type="password" id="newTokenInput" autocomplete="off" placeholder="新的通關密語（至少 4 個字）">
+      </div>
+      <button type="button" class="ghost-btn" id="changeKeyBtn" style="width:auto; padding:8px 14px; font-size:12px;">更改密語</button>
+      <div style="font-size:11px; margin-top:6px; line-height:1.6;">改好後會一起寫進試算表「通關密語」分頁。其他手機要在這裡重新輸入新密語。</div>
+    </details>
     <div class="status-line" id="connStatus"><span class="status-dot" style="background:#ccc;"></span>尚未連接</div>
     <div class="modal-actions">
       <button class="ghost-btn" id="settingsCancelBtn">關閉</button>
@@ -1673,6 +1681,7 @@
     $('startDayInput').value = state.startDay;
     renderDisplayModePicker();
     setConn(!!state.webhookUrl);
+    $('newTokenInput').value = ''; $('changeKeyBox').open = false;
     $('settingsModalOverlay').classList.add('show');
   };
   
@@ -1714,6 +1723,26 @@
     const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
     $('tokenEye').textContent = show ? '隱藏' : '顯示';
+  };
+
+  // 在網頁改通關密語：用這支手機目前的密語驗證，新的寫回試算表「通關密語」B1
+  $('changeKeyBtn').onclick = () => {
+    const nk = $('newTokenInput').value.trim();
+    if(nk.length < 4){ toast('新密語至少 4 個字'); return; }
+    if(!state.webhookUrl || !state.token){ toast('請先輸入目前的通關密語並儲存設定'); return; }
+    if(nk === state.token){ toast('新密語跟目前的一樣'); return; }
+    withLoading($('changeKeyBtn'), async () => {
+      const res = await apiPost('changeKey', { newKey: nk });
+      if(!res) return;
+      if(res.error){ toast(res.error); return; }
+      state.token = nk;
+      try{ localStorage.setItem('walletcard_token', nk); }catch(err){}
+      $('tokenInput').value = nk;
+      $('newTokenInput').value = '';
+      $('changeKeyBox').open = false;
+      rememberInUrl();
+      toast('通關密語已更改，其他手機要重新輸入');
+    });
   };
 
   // 跳出視窗打開時，背景固定不動，只有視窗本身可以滑
